@@ -12,7 +12,7 @@ Standalone **Deviation Reporting & Follow-Up** plugin for stock [ephios](https:/
 - **Comments & standalone file attachments**: Attach files and photos when reporting a deviation or posting follow-up comments, served through permission-checked downloads (`as_attachment=True`) with automatic storage cleanup on deletion.
 - **Notifications & overdue reminders**: Built-in ephios notification types for new deviations, assignments, watcher notifications, updates, and daily overdue reminders via `periodic_signal`.
 - **Dashboard tiles, filtering & bulk actions**: Handler overview tiles (*Open*, *Overdue*, *Notifications*, *Unassigned*), multi-field filtering, and bulk assign/delete actions.
-- **Generic subject linking**: Link deviations to any Django model via a `GenericForeignKey` (`subject`) or free-text `reference` field, with automatic optional integration when `ephios-vehicles` or `ephios-depo` are also installed and enabled.
+- **Generic subject linking**: Link deviations to any Django model via a `GenericForeignKey` (`subject`) or free-text `reference` field, with automatic optional integration when `ephios-vehicles` or `ephios-depot` are also installed and enabled.
 
 ## Installation
 

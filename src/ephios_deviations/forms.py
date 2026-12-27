@@ -31,7 +31,7 @@ ACCESS = ("visible_for", "responsible_groups")
 # Optional companion plugin models dynamically detected if installed and enabled.
 COMPANION_LINKS = {
     "packing_plan": (
-        ("depo", "EquipmentList"),
+        ("depot", "EquipmentList"),
         _("Packing list"),
         ["name__icontains"],
         lambda model, user: (
@@ -41,7 +41,7 @@ COMPANION_LINKS = {
         ),
     ),
     "equipment": (
-        ("depo", "Equipment"),
+        ("depot", "Equipment"),
         _("Equipment"),
         ["title__icontains", "location__name__icontains"],
         lambda model, user: (
