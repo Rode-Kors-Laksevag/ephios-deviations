@@ -12,7 +12,7 @@ Standalone **Deviation Reporting & Follow-Up** plugin for stock [ephios](https:/
 - **Comments & standalone file attachments**: Attach files and photos when reporting a deviation or posting follow-up comments, served through permission-checked downloads (`as_attachment=True`) with automatic storage cleanup on deletion.
 - **Notifications & overdue reminders**: Built-in ephios notification types for new deviations, assignments, watcher notifications, updates, and daily overdue reminders via `periodic_signal`.
 - **Dashboard tiles, filtering & bulk actions**: Handler overview tiles (*Open*, *Overdue*, *Notifications*, *Unassigned*), multi-field filtering, and bulk assign/delete actions.
-- **Generic subject linking & companion plugin support**: Link deviations to any Django model via a `GenericForeignKey` (`subject`) or free-text `reference` field, with automatic optional detection of companion plugins (`ephios-vehicles`, `ephios-resourcekits`) if installed and enabled.
+- **Generic subject linking**: Link deviations to any Django model via a `GenericForeignKey` (`subject`) or free-text `reference` field, with automatic optional integration when `ephios-vehicles` or `ephios-depo` are also installed and enabled.
 
 ## Installation
 
@@ -34,7 +34,7 @@ Then enable **Deviation Reporting** under *Settings → General → Enabled plug
 
 1. **Permissions**: Assign *Can view deviations* and/or *Can manage deviations* to the relevant groups under *Management → Groups*.
 2. **Categories**: Create categories under *Settings → Management → Deviation types* with default colors, visibility groups, responsible groups, and field modes.
-3. **Programmatic reporting** (e.g. from companion plugins):
+3. **Programmatic reporting** (optional, from other plugins or scripts):
 
 ```python
 from ephios_deviations.models import Deviation
