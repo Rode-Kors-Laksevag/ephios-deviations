@@ -60,32 +60,38 @@
                 <div class="col-6 col-md-3">{% crispy_field filter_form.priority %}</div>
             </div>
         {% endif %}
-        <div class="d-flex justify-content-end">
+        <div class="d-grid d-md-flex justify-content-md-end mb-2">
             <button class="btn btn-primary text-nowrap" type="submit"><span class="fas fa-search" aria-hidden="true"></span> {% translate "Search" %}</button>
         </div>
     </form>
-    <div class="d-flex flex-wrap justify-content-end gap-2 mt-2">
-        {% if deviation_types %}
-            <div class="dropdown">
-                <button class="btn btn-primary text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="fas fa-plus" aria-hidden="true"></span> {% translate "Report deviation" %}</button>
-                <div class="dropdown-menu">
-                    {% for deviation_type in deviation_types %}
-                        <a class="dropdown-item" href="{% url "deviations:deviation_create" deviation_type.pk %}">{{ deviation_type.title }}</a>
-                    {% endfor %}
+    <div class="row g-2 justify-content-md-end mt-2">
+        <div class="col-12 col-md-auto">
+            {% if deviation_types %}
+                <div class="dropdown">
+                    <button class="btn btn-primary w-100 text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="fas fa-plus" aria-hidden="true"></span> {% translate "Report deviation" %}</button>
+                    <div class="dropdown-menu">
+                        {% for deviation_type in deviation_types %}
+                            <a class="dropdown-item" href="{% url "deviations:deviation_create" deviation_type.pk %}">{{ deviation_type.title }}</a>
+                        {% endfor %}
+                    </div>
                 </div>
-            </div>
-        {% else %}
-            <a class="btn btn-primary text-nowrap" href="{% url "deviations:deviation_create_untyped" %}"><span class="fas fa-plus" aria-hidden="true"></span> {% translate "Report deviation" %}</a>
-        {% endif %}
+            {% else %}
+                <a class="btn btn-primary w-100 text-nowrap" href="{% url "deviations:deviation_create_untyped" %}"><span class="fas fa-plus" aria-hidden="true"></span> {% translate "Report deviation" %}</a>
+            {% endif %}
+        </div>
         {% if perms.deviations.change_deviation %}
-            <div class="dropdown">
-                <button class="btn btn-secondary text-nowrap" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span class="fas fa-user" aria-hidden="true"></span> {% translate "Assign" %}</button>
-                <div class="dropdown-menu p-3" id="assign-menu">
-                    {% crispy_field assign_form.assigned_to %}
-                    <button class="btn btn-primary btn-sm" form="bulk-form">{% translate "Assign" %}</button>
+            <div class="col-6 col-md-auto">
+                <div class="dropdown h-100">
+                    <button class="btn btn-secondary w-100 h-100 px-2 px-md-3 text-nowrap" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span class="fas fa-user" aria-hidden="true"></span> {% translate "Assign" %}</button>
+                    <div class="dropdown-menu p-3" id="assign-menu">
+                        {% crispy_field assign_form.assigned_to %}
+                        <button class="btn btn-primary btn-sm" form="bulk-form">{% translate "Assign" %}</button>
+                    </div>
                 </div>
             </div>
-            <button class="btn btn-danger text-nowrap" form="bulk-form" formaction="{% url "deviations:deviation_bulk_delete" %}"><span class="fas fa-trash-alt" aria-hidden="true"></span> {% translate "Delete selected" %}</button>
+            <div class="col-6 col-md-auto">
+                <button class="btn btn-danger w-100 h-100 px-2 px-md-3 text-nowrap" form="bulk-form" formaction="{% url "deviations:deviation_bulk_delete" %}"><span class="fas fa-trash-alt" aria-hidden="true"></span> {% translate "Delete selected" %}</button>
+            </div>
         {% endif %}
     </div>
     <form method="post" id="bulk-form" action="{% url "deviations:deviation_bulk" %}{% querystring page=None %}">{% csrf_token %}</form>
