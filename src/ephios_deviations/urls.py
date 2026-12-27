@@ -1,6 +1,5 @@
-from django.urls import include, path
+from django.urls import path
 
-from ephios_deviations._compat import type_urls
 from ephios_deviations.views import (
     DeviationAttachmentDownloadView,
     DeviationBulkDeleteView,
@@ -8,6 +7,7 @@ from ephios_deviations.views import (
     DeviationCreateView,
     DeviationDetailView,
     DeviationListView,
+    DeviationTypeCreateView,
     DeviationTypeDeleteView,
     DeviationTypeFieldsView,
     DeviationTypeListView,
@@ -29,9 +29,21 @@ urlpatterns = [
         DeviationAttachmentDownloadView.as_view(),
         name="attachment_download",
     ),
+    path("deviations/types/", DeviationTypeListView.as_view(), name="deviationtype_list"),
     path(
-        "deviations/types/",
-        include(type_urls(DeviationTypeListView, DeviationTypeUpdateView, DeviationTypeDeleteView)),
+        "deviations/types/create/",
+        DeviationTypeCreateView.as_view(),
+        name="deviationtype_create",
+    ),
+    path(
+        "deviations/types/<int:pk>/",
+        DeviationTypeUpdateView.as_view(),
+        name="deviationtype_edit",
+    ),
+    path(
+        "deviations/types/<int:pk>/delete/",
+        DeviationTypeDeleteView.as_view(),
+        name="deviationtype_delete",
     ),
     path("deviations/bulk/", DeviationBulkUpdateView.as_view(), name="deviation_bulk"),
     path(

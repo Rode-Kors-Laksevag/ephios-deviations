@@ -15,7 +15,6 @@ from ephios.core.forms.users import GroupForm
 from ephios.core.models import Event, EventType, Notification, UserProfile
 from ephios.core.services.notifications.backends import send_all_notifications
 
-from ephios_deviations._compat import set_access
 from ephios_deviations.forms import DeviationForm
 from ephios_deviations.models import (
     Deviation,
@@ -57,8 +56,6 @@ class DeviationTests(DeviationTestCase):
             color="#5c636a",
             reference_field=DeviationType.FieldMode.HIDDEN,
         )
-        nobody = Group.objects.none()
-        set_access(cls.category, visible_for=nobody, responsible_groups=nobody)
         cls.reporters_group = Group.objects.create(name="Operational crew")
         cls.reporters_group.user_set.add(cls.reporter)
         cls.managers_group = Group.objects.create(name="Resource leaders")
@@ -763,11 +760,7 @@ class DeviationTests(DeviationTestCase):
 
     def test_dynamic_category_switching_and_edge_cases(self):
         team = Group.objects.create(name="VehicleTeam")
-        set_access(
-            self.strict_category,
-            visible_for=Group.objects.none(),
-            responsible_groups=Group.objects.filter(pk=team.pk),
-        )
+        assign_perm("deviations.change_deviationtype", team, self.strict_category)
         handler = UserProfile.objects.create(email="vhandler@example.test", display_name="Handler")
         team.user_set.add(handler)
 

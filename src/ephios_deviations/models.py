@@ -13,19 +13,12 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from guardian.models import GroupObjectPermission, UserObjectPermission
-from guardian.shortcuts import get_objects_for_user, get_users_with_perms
+from guardian.shortcuts import assign_perm, get_objects_for_user, get_users_with_perms
 
 from ephios.core.models import Notification, UserProfile
-from ephios.extra.permissions import ObjectSupportingModelBackend
+from ephios.extra.colors import calculate_luminance, get_text_color_for_background
+from ephios.extra.permissions import ObjectSupportingModelBackend, get_groups_with_perms
 from ephios.modellogging.log import ModelFieldsLogConfig, register_model_for_logging
-
-from ephios_deviations._compat import (
-    foreign_key,
-    get_access,
-    get_color_badge_style,
-    indexes,
-    set_access,
-)
 
 MAX_ATTACHMENT_SIZE = 30 * 1024 * 1024
 
@@ -126,7 +119,15 @@ class DeviationType(models.Model):
 
     @property
     def color_style(self):
-        return get_color_badge_style(f"deviationtype-{self.pk}-color", self.color)
+        luminance = calculate_luminance((
+            int(self.color[1:3], 16),
+            int(self.color[3:5], 16),
+            int(self.color[5:7], 16),
+        ))
+        text_color = get_text_color_for_background(luminance)
+        return (
+            f".deviationtype-{self.pk}-color{{background-color:{self.color};color:{text_color};}}"
+        )
 
 
 def a_week_ahead():
@@ -149,8 +150,23 @@ class Deviation(models.Model):
         LOW = 4, _("Low")
 
     title = models.CharField(max_length=200, verbose_name=_("Title"))
-    type = foreign_key(DeviationType, models.SET_NULL, verbose_name=_("Category"))
-    subject_content_type = foreign_key(ContentType, models.SET_NULL, "+", _("Subject type"))
+    type = models.ForeignKey(
+        DeviationType,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_index=False,
+        verbose_name=_("Category"),
+    )
+    subject_content_type = models.ForeignKey(
+        ContentType,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_index=False,
+        related_name="+",
+        verbose_name=_("Subject type"),
+    )
     subject_object_id = models.PositiveBigIntegerField(null=True, blank=True)
     subject = GenericForeignKey("subject_content_type", "subject_object_id")
     reference = models.CharField(
@@ -169,15 +185,23 @@ class Deviation(models.Model):
     description = models.TextField(verbose_name=_("Description"))
     # Preserve the reporter's address when no account exists or the account is deleted.
     submitter_email = models.EmailField(verbose_name=_("Reported by"))
-    submitter = foreign_key(
+    submitter = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        models.SET_NULL,
-        "reported_deviations",
-        _("Reported by"),
+        on_delete=models.SET_NULL,
+        null=True,
         blank=False,
+        db_index=False,
+        related_name="reported_deviations",
+        verbose_name=_("Reported by"),
     )
-    assigned_to = foreign_key(
-        settings.AUTH_USER_MODEL, models.SET_NULL, "assigned_deviations", _("Assigned to")
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_index=False,
+        related_name="assigned_deviations",
+        verbose_name=_("Assigned to"),
     )
     notify = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
@@ -195,7 +219,9 @@ class Deviation(models.Model):
 
     class Meta:
         indexes = [
-            *indexes("deviation", "type", "submitter", "assigned_to"),
+            models.Index(fields=["type"], name="deviation_type_idx"),
+            models.Index(fields=["submitter"], name="deviation_submitter_idx"),
+            models.Index(fields=["assigned_to"], name="deviation_assigned_to_idx"),
             models.Index(
                 fields=["subject_content_type", "subject_object_id"],
                 name="deviation_subject_idx",
@@ -257,9 +283,7 @@ class Deviation(models.Model):
             fields.setdefault("subject_object_id", subject.pk)
         if reference and not fields.get("reference"):
             fields["reference"] = reference
-        submitter_email = (
-            getattr(user, "contact_email", None) or user.email if user else settings.SERVER_EMAIL
-        )
+        submitter_email = user.email if user else settings.SERVER_EMAIL
         deviation = cls.objects.create(
             title=title,
             description=description,
@@ -269,7 +293,33 @@ class Deviation(models.Model):
             **fields,
         )
         if deviation.type:
-            set_access(deviation, **get_access(deviation.type))
+            assign_perm(
+                "view_deviation",
+                get_groups_with_perms(
+                    deviation.type,
+                    only_with_perms_in=["view_deviationtype"],
+                    accept_global_perms=False,
+                ),
+                deviation,
+            )
+            assign_perm(
+                "change_deviation",
+                get_groups_with_perms(
+                    deviation.type,
+                    only_with_perms_in=["change_deviationtype"],
+                    accept_global_perms=False,
+                ),
+                deviation,
+            )
+            assign_perm(
+                "change_deviation",
+                get_users_with_perms(
+                    deviation.type,
+                    only_with_perms_in=["change_deviationtype"],
+                    with_group_users=False,
+                ),
+                deviation,
+            )
         return deviation
 
     def handlers(self):
@@ -331,8 +381,14 @@ class DeviationComment(models.Model):
         related_name="comments",
         verbose_name=_("Deviation"),
     )
-    user = foreign_key(
-        settings.AUTH_USER_MODEL, models.SET_NULL, "deviation_comments", _("User"), blank=False
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=False,
+        db_index=False,
+        related_name="deviation_comments",
+        verbose_name=_("User"),
     )
     comment = models.TextField(blank=True, verbose_name=_("Comment"))
     created = models.DateTimeField(default=timezone.now, verbose_name=_("Time"))
@@ -384,15 +440,24 @@ class DeviationAttachment(models.Model):
         upload_to=attachment_upload_path, max_length=1024, verbose_name=_("File")
     )
     content_type = models.CharField(max_length=255, default="application/octet-stream")
-    uploader = foreign_key(
-        settings.AUTH_USER_MODEL, models.SET_NULL, "deviation_attachments", _("Uploaded by")
+    uploader = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_index=False,
+        related_name="deviation_attachments",
+        verbose_name=_("Uploaded by"),
     )
     created_at = models.DateTimeField(default=timezone.now, verbose_name=_("Uploaded"))
 
     objects = DeviationAttachmentQuerySet.as_manager()
 
     class Meta:
-        indexes = indexes("dev_att", "comment", "uploader")
+        indexes = [
+            models.Index(fields=["comment"], name="dev_att_comment_idx"),
+            models.Index(fields=["uploader"], name="dev_att_uploader_idx"),
+        ]
         ordering = ["created_at", "pk"]
         verbose_name = _("Deviation attachment")
         verbose_name_plural = _("Deviation attachments")

@@ -1,16 +1,11 @@
 from django.contrib.auth.models import Group, Permission
 from django.urls import reverse
+from guardian.shortcuts import assign_perm, get_users_with_perms
 
 from ephios.core.models import Notification, UserProfile
+from ephios.extra.permissions import get_groups_with_perms
 from ephios.modellogging.models import LogEntry
 
-from ephios_deviations._compat import (
-    get_access,
-    get_color_badge_style,
-    get_dark_mode_background,
-    get_text_color_for_hex,
-    set_access,
-)
 from ephios_deviations.forms import DeviationForm, DeviationManageForm
 from ephios_deviations.models import Deviation, DeviationType
 from ephios_deviations.notifications import NewDeviationNotification
@@ -40,12 +35,8 @@ class DeviationTypeAccessTests(DeviationTestCase):
             color="#14783c",
             reference_field=DeviationType.FieldMode.HIDDEN,
         )
-        set_access(
-            cls.vehicle_type,
-            visible_for=Group.objects.filter(pk=cls.crew.pk),
-            responsible_groups=Group.objects.filter(pk=cls.transport.pk),
-            responsible_users=UserProfile.objects.none(),
-        )
+        assign_perm("deviations.view_deviationtype", cls.crew, cls.vehicle_type)
+        assign_perm("deviations.change_deviationtype", cls.transport, cls.vehicle_type)
         cls.reporter = cls.member("reporter@example.test", cls.crew)
         cls.crewmate = cls.member("crewmate@example.test", cls.crew)
         cls.responsible = cls.member("responsible@example.test", cls.transport)
@@ -120,11 +111,7 @@ class DeviationTypeAccessTests(DeviationTestCase):
     def test_moving_category_transfers_access_and_notifies_new_responsible_group(self):
         hse_group = Group.objects.create(name="HSETeam")
         hse_handler = self.member("hse@example.test", hse_group)
-        set_access(
-            self.hse_type,
-            visible_for=Group.objects.none(),
-            responsible_groups=Group.objects.filter(pk=hse_group.pk),
-        )
+        assign_perm("deviations.change_deviationtype", hse_group, self.hse_type)
         deviation = self.report()
         Notification.objects.all().delete()
 
@@ -149,11 +136,7 @@ class DeviationTypeAccessTests(DeviationTestCase):
         self.assertNotIn("field-assigned_to", last_log.data)
 
         # Global managers preview defaults on switch, restore saved access on switch-back, and keep custom choices.
-        set_access(
-            deviation,
-            visible_for=Group.objects.filter(pk=self.crew.pk),
-            responsible_groups=Group.objects.filter(pk=hse_group.pk),
-        )
+        assign_perm("deviations.view_deviation", self.crew, deviation)
         self.as_user(self.manager)
         for type_, group in ((self.vehicle_type, self.transport), (self.hse_type, self.crew)):
             url = reverse("deviations:deviation_type_fields", args=[type_.pk])
@@ -357,9 +340,15 @@ class DeviationTypeAccessTests(DeviationTestCase):
         self.assertEqual(
             self.as_user(admin).get(reverse("deviations:deviation_list")).status_code, 200
         )
-        self.client.post(
-            reverse("deviations:deviationtype_delete", args=[self.equipment_type.pk])
+        delete_url = reverse("deviations:deviationtype_delete", args=[self.equipment_type.pk])
+        confirm_page = self.client.get(delete_url)
+        self.assertEqual(confirm_page.status_code, 200)
+        self.assertTemplateUsed(confirm_page, "deviations/deviationtype_confirm_delete.html")
+        self.assertContains(
+            confirm_page,
+            f'Are you sure you want to delete the deviation type "{self.equipment_type}"?',
         )
+        self.client.post(delete_url)
         self.assertFalse(DeviationType.objects.filter(pk=self.equipment_type.pk).exists())
         self.assertEqual(self.client.get(reverse("deviations:deviation_list")).status_code, 200)
         self.assertIsNone(Deviation.report(admin, "Short", "One short").type)
@@ -367,8 +356,14 @@ class DeviationTypeAccessTests(DeviationTestCase):
     def test_the_type_pages_save_the_defaults_and_hide_uninstalled_companion_fields(self):
         admin = UserProfile.objects.create(email="admin@example.test", is_superuser=True)
         self.as_user(admin)
+        list_page = self.client.get(reverse("deviations:deviationtype_list"))
+        self.assertEqual(list_page.status_code, 200)
+        self.assertTemplateUsed(list_page, "deviations/deviationtype_list.html")
+        self.assertContains(list_page, self.vehicle_type.title)
+
         create_page = self.client.get(reverse("deviations:deviationtype_create"))
         self.assertEqual(create_page.status_code, 200)
+        self.assertTemplateUsed(create_page, "deviations/deviationtype_form.html")
         self.assertIn("reference_field", create_page.context["form"].fields)
         for companion in DeviationType.COMPANION_LINK_FIELDS:
             self.assertNotIn(f"{companion}_field", create_page.context["form"].fields)
@@ -384,7 +379,14 @@ class DeviationTypeAccessTests(DeviationTestCase):
         )
         boat = DeviationType.objects.get(title="Boat")
         self.assertEqual(boat.field_mode("reference"), DeviationType.FieldMode.REQUIRED)
-        self.assertEqual(list(get_access(boat)["visible_for"]), [self.crew])
+        self.assertEqual(
+            list(
+                get_groups_with_perms(
+                    boat, only_with_perms_in=["view_deviationtype"], accept_global_perms=False
+                )
+            ),
+            [self.crew],
+        )
         for address in (
             reverse("deviations:deviationtype_create"),
             reverse("deviations:deviationtype_edit", args=[boat.pk]),
@@ -392,6 +394,7 @@ class DeviationTypeAccessTests(DeviationTestCase):
             with self.subTest(address=address):
                 response = self.client.get(address)
                 self.assertEqual(response.status_code, 200)
+                self.assertTemplateUsed(response, "deviations/deviationtype_form.html")
                 for name, label in (
                     ("visible_for", "Deviations of this type should by default be visible for"),
                     (
@@ -415,8 +418,28 @@ class DeviationTypeAccessTests(DeviationTestCase):
             },
         )
         self.assertEqual(
-            {name: list(value) for name, value in get_access(boat).items()},
-            {"visible_for": [], "responsible_groups": [self.transport], "responsible_users": []},
+            list(
+                get_groups_with_perms(
+                    boat, only_with_perms_in=["view_deviationtype"], accept_global_perms=False
+                )
+            ),
+            [],
+        )
+        self.assertEqual(
+            list(
+                get_groups_with_perms(
+                    boat, only_with_perms_in=["change_deviationtype"], accept_global_perms=False
+                )
+            ),
+            [self.transport],
+        )
+        self.assertEqual(
+            list(
+                get_users_with_perms(
+                    boat, only_with_perms_in=["change_deviationtype"], with_group_users=False
+                )
+            ),
+            [],
         )
 
     def test_the_type_history_keeps_one_line_per_default(self):
@@ -454,12 +477,7 @@ class DeviationTypeAccessTests(DeviationTestCase):
         member = UserProfile.objects.create(email="member@example.test", display_name="Member")
         team.user_set.add(member)
         deviation_type = DeviationType.objects.create(title="IT")
-        set_access(
-            deviation_type,
-            visible_for=Group.objects.none(),
-            responsible_groups=Group.objects.filter(pk=team.pk),
-            responsible_users=UserProfile.objects.none(),
-        )
+        assign_perm("deviations.change_deviationtype", team, deviation_type)
         reporter = UserProfile.objects.create(email="it@example.test", display_name="Reporter")
         deviation = Deviation.report(reporter, "Printer", "Out of toner", type=deviation_type)
         NewDeviationNotification.send(deviation)
@@ -514,13 +532,14 @@ class DeviationTypeAccessTests(DeviationTestCase):
         last_log = LogEntry.objects.filter(content_type__model="deviation").latest("pk")
         self.assertIn("permission-change_deviation", last_log.data)
 
-    def test_color_badge_helpers(self):
-        self.assertEqual(get_text_color_for_hex("#ffffff"), "#000000")
-        self.assertEqual(get_text_color_for_hex("#343a40"), "#ffffff")
-        self.assertEqual(get_dark_mode_background("#343a40"), "var(--bs-border-color)")
-        self.assertIsNone(get_dark_mode_background("#1ba1e2"))
-        dark_blue = get_dark_mode_background("#000066")
-        self.assertTrue(dark_blue and dark_blue.startswith("#"))
-        css = get_color_badge_style("deviationtype-1-color", "#343a40")
-        self.assertIn(".deviationtype-1-color{background-color:#343a40;color:#ffffff;}", css)
-        self.assertIn("[data-bs-theme=dark] .deviationtype-1-color{background-color:", css)
+    def test_color_badge_style_uses_stock_contrast_calculation(self):
+        light = DeviationType.objects.create(title="Light", color="#ffffff")
+        dark = DeviationType.objects.create(title="Dark", color="#343a40")
+        self.assertEqual(
+            light.color_style,
+            f".deviationtype-{light.pk}-color{{background-color:#ffffff;color:#000000;}}",
+        )
+        self.assertEqual(
+            dark.color_style,
+            f".deviationtype-{dark.pk}-color{{background-color:#343a40;color:#ffffff;}}",
+        )

@@ -1,19 +1,28 @@
 import django_filters
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.messages.views import SuccessMessageMixin
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, Q
 from django.forms import TextInput, modelform_factory
 from django.http import FileResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.http import urlencode
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 from django.views import View
-from django.views.generic import CreateView, DetailView, TemplateView
+from django.views.generic import (
+    CreateView,
+    DeleteView,
+    DetailView,
+    ListView,
+    TemplateView,
+    UpdateView,
+)
 from django.views.generic.base import TemplateResponseMixin
 from django_filters.views import FilterView
 
@@ -22,7 +31,6 @@ from ephios.core.widgets import UserProfileWidget
 from ephios.extra.mixins import CustomPermissionRequiredMixin, PluginFormMixin
 from ephios.extra.widgets import CustomDateInput
 
-from ephios_deviations._compat import TypeDeleteView, TypeListView, TypeUpdateView, get_access
 from ephios_deviations.forms import (
     ACCESS,
     DeviationForm,
@@ -395,26 +403,38 @@ class DeviationBulkDeleteView(DeviationBulkUpdateView):
     template_name = "deviations/deviation_bulk_delete.html"
 
 
-class DeviationTypeMixin(CustomPermissionRequiredMixin):
+class DeviationTypeListView(CustomPermissionRequiredMixin, ListView):
     permission_required = "deviations.change_deviation"
     accept_object_perms = False
     model = DeviationType
-    add_label = _("Add deviation type")
-    edit_label = _("Edit deviation type")
-    delete_question = _('Are you sure you want to delete the deviation type "%(deviationtype)s"?')
 
 
-class DeviationTypeListView(DeviationTypeMixin, TypeListView):
-    pass
-
-
-class DeviationTypeUpdateView(DeviationTypeMixin, TypeUpdateView):
+class DeviationTypeCreateView(CustomPermissionRequiredMixin, SuccessMessageMixin, CreateView):
+    permission_required = "deviations.change_deviation"
+    accept_object_perms = False
+    model = DeviationType
     form_class = DeviationTypeForm
+    success_url = reverse_lazy("deviations:deviationtype_list")
     success_message = _("The deviation type %(title)s has been saved.")
 
-    def get_initial(self):
-        return get_access(self.object) if self.object else {}
+
+class DeviationTypeUpdateView(CustomPermissionRequiredMixin, SuccessMessageMixin, UpdateView):
+    permission_required = "deviations.change_deviation"
+    accept_object_perms = False
+    model = DeviationType
+    form_class = DeviationTypeForm
+    success_url = reverse_lazy("deviations:deviationtype_list")
+    success_message = _("The deviation type %(title)s has been saved.")
 
 
-class DeviationTypeDeleteView(DeviationTypeMixin, TypeDeleteView):
-    delete_message = _("Deviation type {type} successfully deleted.")
+class DeviationTypeDeleteView(CustomPermissionRequiredMixin, DeleteView):
+    permission_required = "deviations.change_deviation"
+    accept_object_perms = False
+    model = DeviationType
+
+    def get_success_url(self):
+        messages.info(
+            self.request,
+            _("Deviation type {type} successfully deleted.").format(type=self.object),
+        )
+        return reverse("deviations:deviationtype_list")

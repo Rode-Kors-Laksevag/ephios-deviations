@@ -5,7 +5,7 @@ Standalone **Deviation Reporting & Follow-Up** plugin for stock [ephios](https:/
 ## Features
 
 - **Deviation reporting & tracking**: Report incidents, equipment faults, HSE issues, near misses, or improvement suggestions with priority, status workflow (`Reported`, `Under review`, `In progress`, `Resolved`, `Closed`), due dates, assignees, and notification recipients.
-- **Configurable categories (`DeviationType`)**: Manage categories under *Settings → Management → Deviation types* with custom badge colors (including dark-mode contrast adjustment), default visibility/responsible groups, and per-category field visibility modes (`Hidden`, `Optional`, `Required`).
+- **Configurable categories (`DeviationType`)**: Manage categories under *Settings → Management → Deviation types* with custom badge colors (using stock `ephios.extra.colors` contrast calculation), default visibility/responsible groups, and per-category field visibility modes (`Hidden`, `Optional`, `Required`).
 - **Role-based & object-level permissions**:
   - Any authenticated user can submit deviations and follow up on their own reports.
   - Per-category and per-deviation visibility (`visible_for`) and responsible groups (`responsible_groups`), plus global `Can view deviations` and `Can manage deviations` group permission fields.

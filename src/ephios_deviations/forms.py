@@ -6,16 +6,17 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.template.defaultfilters import filesizeformat
 from django.utils.translation import gettext_lazy as _
-from django_select2.forms import ModelSelect2Widget
+from django_select2.forms import ModelSelect2Widget, Select2MultipleWidget
+from guardian.shortcuts import assign_perm, get_users_with_perms, remove_perm
 
 from ephios.core.forms.events import BasePluginFormMixin
 from ephios.core.plugins import is_receiver_path_enabled
 from ephios.core.widgets import MultiUserProfileWidget, UserProfileWidget
+from ephios.extra.permissions import get_groups_with_perms
 from ephios.extra.widgets import CustomDateInput
 from ephios.modellogging.log import add_log_recorder, update_log
 from ephios.modellogging.recorders import InstanceActionType, PermissionLogRecorder
 
-from ephios_deviations._compat import choose_many, get_access, set_access
 from ephios_deviations.models import (
     MAX_ATTACHMENT_SIZE,
     Deviation,
@@ -91,14 +92,12 @@ def validate_uploads(uploads):
             _("Files can be up to %(limit)s."),
             params={"limit": filesizeformat(MAX_ATTACHMENT_SIZE)},
         )
-    quota_fn = getattr(settings, "GET_USERCONTENT_QUOTA", None)
-    if callable(quota_fn):
-        _used, free = quota_fn()
-        if sum(upload.size for upload in uploads) > free:
-            raise ValidationError(
-                _("The file is too large. There are only %(quota)s available."),
-                params={"quota": filesizeformat(free)},
-            )
+    _used, free = settings.GET_USERCONTENT_QUOTA()
+    if sum(upload.size for upload in uploads) > free:
+        raise ValidationError(
+            _("The file is too large. There are only %(quota)s available."),
+            params={"quota": filesizeformat(free)},
+        )
 
 
 class MultipleFileInput(forms.ClearableFileInput):
@@ -156,30 +155,24 @@ class DeviationAttachmentForm(BasePluginFormMixin, forms.Form):
         return bool(self.errors)
 
 
-class AccessLogRecorder(PermissionLogRecorder):
-    """The groups of the access list named by codename, on a line of its own."""
-
-    def attached(self, instance):
-        self.old_users, self.old_groups = set(), set(get_access(instance)[self.codename])
-
-    def record(self, action, instance):
-        self.new_users, self.new_groups = set(), set(get_access(instance)[self.codename])
-
-
 class DeviationAccessForm(forms.ModelForm):
-    visible_for = choose_many(
-        Group.objects.all(),
-        _("Visible for"),
+    visible_for = forms.ModelMultipleChoiceField(
+        queryset=Group.objects.all(),
+        required=False,
+        label=_("Visible for"),
         help_text=_(
             "Select the groups that should be able to see this deviation. Responsible groups and persons and whoever reported it always have access."
         ),
+        widget=Select2MultipleWidget,
     )
-    responsible_groups = choose_many(
-        Group.objects.all(),
-        _("Responsible groups"),
+    responsible_groups = forms.ModelMultipleChoiceField(
+        queryset=Group.objects.all(),
+        required=False,
+        label=_("Responsible groups"),
         help_text=_(
             "Select the groups responsible for handling this deviation and receiving email notifications while nobody is assigned. If none are selected, everyone who handles deviations receives the notifications."
         ),
+        widget=Select2MultipleWidget,
     )
 
     def history(self):
@@ -191,10 +184,47 @@ class DeviationAccessForm(forms.ModelForm):
     def _apply_access(self, obj, *, creating, changed):
         for recorder in self.history():
             add_log_recorder(obj, recorder)
+        model_name = obj._meta.model_name
+        view_perm = f"view_{model_name}"
+        change_perm = f"change_{model_name}"
         if "visible_for" in self.fields:
-            set_access(obj, **{name: self.cleaned_data[name] for name in ACCESS})
+            visible_for = self.cleaned_data["visible_for"]
+            responsible_groups = self.cleaned_data["responsible_groups"]
+            for group in get_groups_with_perms(
+                obj, only_with_perms_in=[view_perm], accept_global_perms=False
+            ).exclude(pk__in=visible_for):
+                remove_perm(view_perm, group, obj)
+            for group in get_groups_with_perms(
+                obj, only_with_perms_in=[change_perm], accept_global_perms=False
+            ).exclude(pk__in=responsible_groups):
+                remove_perm(change_perm, group, obj)
+            assign_perm(view_perm, visible_for, obj)
+            assign_perm(change_perm, responsible_groups, obj)
         elif (creating or "type" in changed) and (category := getattr(obj, "type", None)):
-            set_access(obj, **get_access(category))
+            visible_for = get_groups_with_perms(
+                category, only_with_perms_in=["view_deviationtype"], accept_global_perms=False
+            )
+            responsible_groups = get_groups_with_perms(
+                category, only_with_perms_in=["change_deviationtype"], accept_global_perms=False
+            )
+            responsible_users = get_users_with_perms(
+                category, only_with_perms_in=["change_deviationtype"], with_group_users=False
+            )
+            for group in get_groups_with_perms(
+                obj, only_with_perms_in=[view_perm], accept_global_perms=False
+            ).exclude(pk__in=visible_for):
+                remove_perm(view_perm, group, obj)
+            for group in get_groups_with_perms(
+                obj, only_with_perms_in=[change_perm], accept_global_perms=False
+            ).exclude(pk__in=responsible_groups):
+                remove_perm(change_perm, group, obj)
+            for user in get_users_with_perms(
+                obj, only_with_perms_in=[change_perm], with_group_users=False
+            ).exclude(pk__in=responsible_users):
+                remove_perm(change_perm, user, obj)
+            assign_perm(view_perm, visible_for, obj)
+            assign_perm(change_perm, responsible_groups, obj)
+            assign_perm(change_perm, responsible_users, obj)
 
     @transaction.atomic
     def save(self, commit=True):
@@ -233,7 +263,20 @@ class DeviationForm(DeviationAccessForm):
             if deviationtype:
                 kwargs["instance"] = Deviation(type=deviationtype)
         if source:
-            kwargs["initial"] = {**get_access(source), **kwargs.get("initial", {})}
+            source_model = source._meta.model_name
+            kwargs["initial"] = {
+                "visible_for": get_groups_with_perms(
+                    source,
+                    only_with_perms_in=[f"view_{source_model}"],
+                    accept_global_perms=False,
+                ),
+                "responsible_groups": get_groups_with_perms(
+                    source,
+                    only_with_perms_in=[f"change_{source_model}"],
+                    accept_global_perms=False,
+                ),
+                **kwargs.get("initial", {}),
+            }
         super().__init__(*args, **kwargs)
         category = self._selected_type(deviationtype)
         has_types = DeviationType.objects.exists()
@@ -359,9 +402,7 @@ class DeviationForm(DeviationAccessForm):
                 self.instance.subject_object_id = None
         if not self.instance.pk:
             self.instance.submitter = self.user
-            self.instance.submitter_email = (
-                getattr(self.user, "contact_email", None) or self.user.email
-            )
+            self.instance.submitter_email = self.user.email
         return super().save(commit=commit)
 
 
@@ -408,11 +449,17 @@ class DeviationManageForm(DeviationForm):
 
 
 class DeviationTypeForm(DeviationAccessForm):
-    visible_for = choose_many(
-        Group.objects.all(), _("Deviations of this type should by default be visible for")
+    visible_for = forms.ModelMultipleChoiceField(
+        queryset=Group.objects.all(),
+        required=False,
+        label=_("Deviations of this type should by default be visible for"),
+        widget=Select2MultipleWidget,
     )
-    responsible_groups = choose_many(
-        Group.objects.all(), _("Groups that are responsible for this deviation type by default")
+    responsible_groups = forms.ModelMultipleChoiceField(
+        queryset=Group.objects.all(),
+        required=False,
+        label=_("Groups that are responsible for this deviation type by default"),
+        widget=Select2MultipleWidget,
     )
 
     class Meta:
@@ -428,13 +475,32 @@ class DeviationTypeForm(DeviationAccessForm):
     ]
 
     def __init__(self, *args, **kwargs):
+        if (instance := kwargs.get("instance")) is not None and instance.pk:
+            kwargs["initial"] = {
+                "visible_for": get_groups_with_perms(
+                    instance,
+                    only_with_perms_in=["view_deviationtype"],
+                    accept_global_perms=False,
+                ),
+                "responsible_groups": get_groups_with_perms(
+                    instance,
+                    only_with_perms_in=["change_deviationtype"],
+                    accept_global_perms=False,
+                ),
+                **kwargs.get("initial", {}),
+            }
         super().__init__(*args, **kwargs)
         for name in DeviationType.COMPANION_LINK_FIELDS:
             if get_companion_model(name) is None:
                 del self.fields[f"{name}_field"]
 
     def history(self):
-        return [AccessLogRecorder(name, self.fields[name].label) for name in ACCESS]
+        return [
+            PermissionLogRecorder("view_deviationtype", self.fields["visible_for"].label),
+            PermissionLogRecorder(
+                "change_deviationtype", self.fields["responsible_groups"].label
+            ),
+        ]
 
 
 def comment_attachments(view):
