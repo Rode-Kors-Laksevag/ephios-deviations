@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% load ephios_crispy %}
+{% load i18n %}
+{% load static %}
+
+{% block title %}
+    {% translate "Deviations" %}
+{% endblock %}
+
+{% block css %}
+    <link type="text/css" rel="stylesheet" href="{% static "deviations/deviations.css" %}?v=3">
+{% endblock %}
+
+{% block html_head %}
+    {% include "deviations/fragments/type_colors.html" %}
+{% endblock %}
+
+{% block content %}
+    <div class="page-header">
+        <h1>{% translate "Deviations" %}</h1>
+    </div>
+    {% if perms.deviations.change_deviation %}
+        {% include "deviations/fragments/tile_icons.html" %}
+        <div class="row g-4 mb-4">
+            <div class="col-12 col-lg-9">
+                <div class="dv-group">{% translate "Mine" %}</div>
+                <div class="row g-4">
+                    {% for tile in tiles|slice:":3" %}
+                        <div class="col-12 col-md-4">{% include "deviations/fragments/tile.html" %}</div>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="col-12 col-lg-3">
+                <div class="dv-group dv-group-all">{% translate "All" %}</div>
+                {% include "deviations/fragments/tile.html" with tile=tiles|last %}
+            </div>
+        </div>
+    {% endif %}
+    <button class="btn btn-outline-primary w-100 d-md-none mb-2" type="button" data-bs-toggle="collapse"
+            data-bs-target="#filter-form" aria-expanded="false" aria-controls="filter-form">
+        <span class="fas fa-filter" aria-hidden="true"></span> {% translate "Show filter" %}
+    </button>
+    <form method="GET" id="filter-form" class="collapse d-md-block">
+        {% if perms.deviations.change_deviation %}
+            <div class="row gx-2">
+                {% for field in filter_form.visible_fields %}
+                    <div class="col-6 col-md-4 col-xl-2">{% crispy_field field %}</div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="row gx-2">
+                <div class="col-12 col-md-6">{% crispy_field filter_form.query %}</div>
+                <div class="col-6 col-md-3">{% crispy_field filter_form.start %}</div>
+                <div class="col-6 col-md-3">{% crispy_field filter_form.end %}</div>
+            </div>
+            <div class="row gx-2">
+                <div class="col-6 col-md-3">{% crispy_field filter_form.period %}</div>
+                <div class="col-6 col-md-3">{% crispy_field filter_form.status %}</div>
+                <div class="col-6 col-md-3">{% crispy_field filter_form.type %}</div>
+                <div class="col-6 col-md-3">{% crispy_field filter_form.priority %}</div>
+            </div>
+        {% endif %}
+        <div class="d-flex justify-content-end">
+            <button class="btn btn-primary text-nowrap" type="submit"><span class="fas fa-search" aria-hidden="true"></span> {% translate "Search" %}</button>
+        </div>
+    </form>
+    <div class="d-flex flex-wrap justify-content-end gap-2 mt-2">
+        {% if deviation_types %}
+            <div class="dropdown">
+                <button class="btn btn-primary text-nowrap" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="fas fa-plus" aria-hidden="true"></span> {% translate "Report deviation" %}</button>
+                <div class="dropdown-menu">
+                    {% for deviation_type in deviation_types %}
+                        <a class="dropdown-item" href="{% url "deviations:deviation_create" deviation_type.pk %}">{{ deviation_type.title }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+        {% else %}
+            <a class="btn btn-primary text-nowrap" href="{% url "deviations:deviation_create_untyped" %}"><span class="fas fa-plus" aria-hidden="true"></span> {% translate "Report deviation" %}</a>
+        {% endif %}
+        {% if perms.deviations.change_deviation %}
+            <div class="dropdown">
+                <button class="btn btn-secondary text-nowrap" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span class="fas fa-user" aria-hidden="true"></span> {% translate "Assign" %}</button>
+                <div class="dropdown-menu p-3" id="assign-menu">
+                    {% crispy_field assign_form.assigned_to %}
+                    <button class="btn btn-primary btn-sm" form="bulk-form">{% translate "Assign" %}</button>
+                </div>
+            </div>
+            <button class="btn btn-danger text-nowrap" form="bulk-form" formaction="{% url "deviations:deviation_bulk_delete" %}"><span class="fas fa-trash-alt" aria-hidden="true"></span> {% translate "Delete selected" %}</button>
+        {% endif %}
+    </div>
+    <form method="post" id="bulk-form" action="{% url "deviations:deviation_bulk" %}{% querystring page=None %}">{% csrf_token %}</form>
+    <ul class="list-group mt-3 mb-3 dv-cards">
+        {% if deviation_list and perms.deviations.change_deviation %}
+            <li class="list-group-item px-0"><div class="ps-2"><input type="checkbox" id="checkall" aria-label="{% translate "Select all" %}"></div></li>
+        {% endif %}
+        {% if deviation_list %}
+            {% include "deviations/fragments/row.html" with rows=deviation_list selectable=True %}
+        {% else %}
+            <div class="mb-3">
+                <h5 class="mt-5 text-center">{% translate "No deviations reported yet." %}</h5>
+            </div>
+        {% endif %}
+    </ul>
+
+    {% include "core/pagination.html" %}
+{% endblock %}

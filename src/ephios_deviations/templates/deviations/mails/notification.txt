@@ -1,0 +1,6 @@
+{% load settings_extras %}{% autoescape off %}{{ body }}
+{% for label, url in notification.get_actions %}
+{{ label }}: {{ url }}
+{% endfor %}
+{% organization_name %}
+{% endautoescape %}

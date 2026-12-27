@@ -1,0 +1,54 @@
+{% load i18n %}
+{# Deviations as the deviation list shows them. selectable adds the tick box of the list's bulk form. #}
+{% for deviation in rows %}
+    <li class="list-group-item p-0 d-flex flex-row">
+        <div class="m-0 py-2 d-flex flex-column flex-lg-row-reverse justify-content-around flex-grow-0">
+            <div class="ps-lg-2 d-flex flex-column justify-content-center event-list-status-icon">
+                {% if deviation.assigned_to.is_active and deviation.status >= deviation.Statuses.IN_PROGRESS %}
+                    <span data-bs-toggle="tooltip" data-bs-placement="bottom" title="{{ _("confirmed")|capfirst }}"><i class="text-success fa fa-user-check ps-2"></i></span>
+                {% elif deviation.assigned_to.is_active %}
+                    <span data-bs-toggle="tooltip" data-bs-placement="bottom" title="{% translate "Assigned to" %}"><i class="text-info fa fa-user-check ps-2"></i></span>
+                {% elif deviation.is_responsible %}
+                    <span data-bs-toggle="tooltip" data-bs-placement="bottom" title="{% translate "Responsible" %}"><i class="text-info far fa-user ps-2"></i></span>
+                {% else %}
+                    <span data-bs-toggle="tooltip" data-bs-placement="bottom" title="{% translate "Unassigned" %}"><i class="text-body-secondary far fa-user ps-2"></i></span>
+                {% endif %}
+            </div>
+            {% if selectable and perms.deviations.change_deviation %}
+                <div class="ps-lg-2 d-flex flex-row flex-lg-column justify-content-center">
+                    <input type="checkbox" class="cb-element" form="bulk-form" name="deviation" value="{{ deviation.pk }}" aria-label="{{ deviation.title }}">
+                </div>
+            {% endif %}
+        </div>
+        <div class="w-100 py-2 event-list-item">
+            <div class="grid-wrapper m-0 py-0 ps-2 pe-3">
+                <a class="grid-title event-list-item-link" href="{{ deviation.get_absolute_url }}">
+                    <h5 class="mb-0 text-break">{{ deviation.title }}</h5>
+                    <span class="w-100 text-body-secondary text-break">{{ deviation.assigned_to.get_full_name }}</span>
+                </a>
+                <a class="grid-badge event-list-item-link" href="{{ deviation.get_absolute_url }}">
+                    {% if deviation.type %}<span class="badge badge-eventtype deviationtype-{{ deviation.type.pk }}-color">{{ deviation.type }}</span>{% endif %}
+                </a>
+                <a class="grid-signup d-flex flex-row justify-content-end event-list-item-link w-100" href="{{ deviation.get_absolute_url }}">
+                    <div class="d-flex flex-column align-items-end justify-content-center">
+                        <div class="text-nowrap">
+                            {% if not deviation.view_permissions %}
+                                <span data-bs-toggle="tooltip" title="{{ _("visible for responsibles only")|capfirst }}"><i class="fas fa-eye-slash pe-1 text-warning"></i></span>
+                            {% endif %}
+                            {% if deviation.due and deviation.due < today and deviation.status < deviation.Statuses.RESOLVED %}
+                                <span data-bs-toggle="tooltip" title="{% translate "Overdue" context "deviations" %}"><i class="fas fa-hourglass-half pe-1 text-warning"></i></span>
+                            {% endif %}
+                            <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+                            {{ deviation.get_priority_display }}
+                        </div>
+                        <div><span class="badge bg-light text-dark">{{ deviation.get_status_display }}</span></div>
+                    </div>
+                </a>
+                <a class="grid-time event-list-item-link" href="{{ deviation.get_absolute_url }}">
+                    <div class="text-nowrap">{{ deviation.created|date:"D" }}, {{ deviation.created|date:"SHORT_DATE_FORMAT" }}</div>
+                </a>
+                <div class="grid-action d-none d-lg-flex flex-column justify-content-center"></div>
+            </div>
+        </div>
+    </li>
+{% endfor %}

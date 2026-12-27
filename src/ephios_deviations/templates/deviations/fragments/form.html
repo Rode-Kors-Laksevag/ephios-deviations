@@ -1,0 +1,19 @@
+{% load i18n %}
+{% include "deviations/fragments/fields.html" with fields=form.main_fields %}
+{% if form.swap_type_fields %}{% url "deviations:deviation_type_fields" "SELECT_VALUE" as type_fields_url %}{% endif %}
+<div{% if type_fields_url %} data-ajax-replace-select="id_type" data-ajax-replace-url="{{ type_fields_url }}{% if form.instance.pk %}?deviation={{ form.instance.pk }}{% elif link_query %}?{{ link_query }}{% endif %}"{% endif %}>
+    {% include "deviations/fragments/fields.html" with fields=form.link_fields %}
+</div>
+{% for plugin_form in plugin_forms %}{{ plugin_form }}{% endfor %}
+{% if form.access_fields %}
+    <div class="card mb-3">
+        <div class="card-header collapsed" data-bs-toggle="collapse" data-bs-target="#advancedSettings">
+            <a href="#">{% translate "Permissions" %}</a>
+        </div>
+        <div id="advancedSettings" class="collapse">
+            <div class="card-body"{% if type_fields_url %} data-ajax-replace-select="id_type" data-ajax-replace-url="{{ type_fields_url }}?part=access{% if form.instance.pk %}&deviation={{ form.instance.pk }}{% endif %}"{% endif %}>
+                {% include "deviations/fragments/fields.html" with fields=form.access_fields %}
+            </div>
+        </div>
+    </div>
+{% endif %}

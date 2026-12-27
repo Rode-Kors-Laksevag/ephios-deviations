@@ -1,0 +1,5 @@
+<a class="dv-tile dv-tile-{{ tile.key }}" href="{{ tile.url }}" aria-current="{{ tile.pressed|yesno:"true,false" }}">
+    <svg class="dv-tile-icon" aria-hidden="true"><use href="#dv-{{ tile.icon }}"/></svg>
+    <span class="dv-tile-num">{{ tile.count }}</span>
+    <span class="dv-tile-label">{{ tile.label }}</span>
+</a>

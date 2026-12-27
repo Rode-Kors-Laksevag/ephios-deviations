@@ -1,0 +1,4 @@
+{# The colours of the type badges in fragments/row.html, for each of deviation_types. #}
+<style nonce="{{ request.csp_nonce }}">
+    {% for deviation_type in deviation_types %}{{ deviation_type.color_style }}{% endfor %}
+</style>

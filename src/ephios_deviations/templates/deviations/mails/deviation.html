@@ -1,0 +1,46 @@
+{% extends "core/mails/notification.html" %}
+{% load i18n %}
+
+{% block header %}{% endblock %}
+
+{% block content %}
+    <tr>
+        <td>
+            {% with kind=notification.notification_type.opening_kind %}
+                {% if kind == "new" %}
+                    <p>{% translate "Hello," %}</p>
+                    <p>{% blocktranslate with deviation=deviation.title %}Deviation - <strong>{{ deviation }}</strong> has been reported and requires your attention.{% endblocktranslate %}</p>
+                {% elif kind == "notify" %}
+                    <p>{% blocktranslate with person=deviation.submitter.get_full_name %}You have been set on notify on a deviation from {{ person }}.{% endblocktranslate %}</p>
+                    <p><strong>{% translate "Deviation" %}:</strong> {{ deviation.pk }} - {{ deviation.title }}</p>
+                {% elif kind == "updated" %}
+                    <p>{% blocktranslate with deviation=deviation.title %}Hello, there's an update on the deviation: <strong>{{ deviation }}</strong>{% endblocktranslate %}</p>
+                {% elif kind == "overdue" %}
+                    <p>{% translate "Hello," %}</p>
+                    <p>{% blocktranslate with deviation=deviation.title due=deviation.due|date:"SHORT_DATE_FORMAT" %}Deviation - <strong>{{ deviation }}</strong> has not been completed by the specified time : {{ due }}{% endblocktranslate %}</p>
+                {% else %}
+                    <p>{% blocktranslate with deviation=deviation.title %}You have been assigned deviation: {{ deviation }}{% endblocktranslate %}</p>
+                {% endif %}
+            {% endwith %}
+            <p><a href="{{ notification.get_actions.0.1 }}" style="font-weight:700; color:#0563C1; text-decoration:underline;">{% translate "Click here to view the deviation" %}</a></p>
+            {% if notification.notification_type.show_fields %}
+                <p>
+                    <strong>{% translate "Due date" %}:</strong> {{ deviation.due|date:"SHORT_DATE_FORMAT" }}<br>
+                    <strong>{% translate "Priority" %}:</strong> {{ deviation.get_priority_display }}<br>
+                    <strong>{% translate "Assigned to" %}:</strong> {{ deviation.assigned_to.get_full_name }}<br>
+                    <strong>{% translate "Status" %}:</strong> {{ deviation.get_status_display }}
+                </p>
+            {% endif %}
+            {% if notification.notification_type.show_description %}
+                <h3>{% translate "Description" %}:</h3>
+                {{ deviation.description|linebreaks }}
+            {% endif %}
+            {% if notification.notification_type.show_comments %}
+                <p><strong>{% translate "Last comments" %}:</strong></p>
+                {% for comment in comments %}
+                    <p><strong>{{ comment.author_label }} ({{ comment.created|date:"SHORT_DATETIME_FORMAT" }}):</strong><br>{{ comment.comment|linebreaksbr }}</p>
+                {% endfor %}
+            {% endif %}
+        </td>
+    </tr>
+{% endblock %}

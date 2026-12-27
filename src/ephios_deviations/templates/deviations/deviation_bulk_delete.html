@@ -1,0 +1,16 @@
+{% extends "deviations/confirm_delete.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Delete deviations" %}{% endblock %}
+{% block heading %}{% translate "Delete deviations" %}{% endblock %}
+{% block question %}{% translate "Are you sure that you want to delete the following deviations?" %}{% endblock %}
+{% block warning %}
+    <input type="hidden" name="confirm" value="true">
+    <ul>
+        {% for deviation in deviations %}
+            <input type="hidden" name="deviation" value="{{ deviation.pk }}">
+            <li>{{ deviation.title }}</li>
+        {% endfor %}
+    </ul>
+{% endblock %}
+{% block back %}{% url "deviations:deviation_list" %}{% endblock %}
