@@ -543,3 +543,26 @@ class DeviationTypeAccessTests(DeviationTestCase):
             dark.color_style,
             f".deviationtype-{dark.pk}-color{{background-color:#343a40;color:#ffffff;}}",
         )
+
+    def test_deviationtype_list_emits_deviation_settings_signal(self):
+        from ephios.core.signals import insert_html
+
+        def extra_setting(sender, request, **kwargs):
+            return '<div id="extra-deviation-setting">Extra default</div>'
+
+        extra_setting.__module__ = "ephios_deviations.test_receiver"
+        insert_html.connect(
+            extra_setting,
+            sender="deviation_settings",
+            dispatch_uid="test.deviation_settings_slot",
+        )
+        try:
+            admin = UserProfile.objects.create(email="slot@example.test", is_superuser=True)
+            page = self.as_user(admin).get(reverse("deviations:deviationtype_list"))
+            self.assertEqual(page.status_code, 200)
+            self.assertContains(page, 'id="extra-deviation-setting"')
+        finally:
+            insert_html.disconnect(
+                sender="deviation_settings",
+                dispatch_uid="test.deviation_settings_slot",
+            )
