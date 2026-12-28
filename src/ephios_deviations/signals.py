@@ -1,10 +1,13 @@
 from django.dispatch import receiver
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from ephios.core.models import Notification
+from ephios.core.plugins import is_receiver_path_enabled
 from ephios.core.signals import (
+    insert_html,
     nav_link,
     periodic_signal,
     register_group_permission_fields,
@@ -45,12 +48,33 @@ def register_deviation_notification_types(sender, **kwargs):
     return [
         NewDeviationNotification,
         # Plugins that report deviations of a kind of their own subclass it.
-        *NewDeviationNotification.__subclasses__(),
+        # Only expose subclasses whose owning plugin is currently enabled.
+        *(
+            cls
+            for cls in NewDeviationNotification.__subclasses__()
+            if is_receiver_path_enabled(cls.__module__)
+        ),
         DeviationAssignedNotification,
         DeviationNotifyNotification,
         DeviationUpdatedNotification,
         DeviationOverdueNotification,
     ]
+
+
+@receiver(
+    insert_html,
+    sender="vehicle_deviations",
+    dispatch_uid="ephios_deviations.signals.vehicle_deviations",
+)
+def vehicle_deviations(sender, request, vehicle, **kwargs):
+    from ephios_deviations.views import list_context
+
+    reports = Deviation.objects.viewable_by(request.user).open().for_subject(vehicle)
+    return render_to_string(
+        "deviations/fragments/subject_deviations.html",
+        list_context(reports, request.user),
+        request=request,
+    )
 
 
 @receiver(

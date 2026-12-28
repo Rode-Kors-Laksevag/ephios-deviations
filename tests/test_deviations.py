@@ -893,3 +893,57 @@ class DeviationTests(DeviationTestCase):
             self.assertEqual(detail.context["manage_form"].initial.get("vehicle"), item.pk)
             self.assertTrue(detail.context["manage_shows_subject"])
 
+    def test_vehicle_deviations_insert_html_renders_open_subject_deviations(self):
+        from django.test import RequestFactory
+        from ephios.core.signals import insert_html
+
+        subject = EventType.objects.create(title="Patrol Car 1", color="#0b5ed7")
+        open_dev = Deviation.report(
+            self.reporter, "Broken headlight", "Front left light out.", subject=subject
+        )
+        closed_dev = Deviation.report(
+            self.reporter, "Old dent", "Already fixed.", subject=subject
+        )
+        Deviation.objects.filter(pk=closed_dev.pk).update(status=Deviation.Statuses.CLOSED)
+        unrelated = Deviation.report(self.reporter, "Unrelated", "Other issue.")
+
+        rf = RequestFactory()
+        request = rf.get("/")
+        request.user = self.responsible
+        html = "".join(
+            fragment
+            for __, fragment in insert_html.send(
+                sender="vehicle_deviations", request=request, vehicle=subject
+            )
+            if fragment
+        )
+        self.assertIn("Open deviations", html)
+        self.assertIn(open_dev.title, html)
+        self.assertIn(open_dev.get_absolute_url(), html)
+        self.assertNotIn(closed_dev.title, html)
+        self.assertNotIn(unrelated.title, html)
+
+    def test_disabled_plugin_notification_subclass_is_filtered_out(self):
+        from ephios.core.services.notifications.types import enabled_notification_types
+
+        class FakePluginNotification(NewDeviationNotification):
+            slug = "deviations_fake_disabled_plugin"
+            title = "Fake disabled plugin"
+
+        FakePluginNotification.__module__ = "ephios_disabled_plugin.notifications"
+        try:
+            slugs = [handler.slug for handler in enabled_notification_types()]
+            self.assertNotIn(FakePluginNotification.slug, slugs)
+            with patch(
+                "ephios_deviations.signals.is_receiver_path_enabled",
+                side_effect=lambda mod: mod == "ephios_disabled_plugin.notifications",
+            ):
+                enabled_slugs = [handler.slug for handler in enabled_notification_types()]
+                self.assertIn(FakePluginNotification.slug, enabled_slugs)
+        finally:
+            # Avoid leaving the temporary subclass attached to NewDeviationNotification.
+            del FakePluginNotification
+            import gc
+
+            gc.collect()
+

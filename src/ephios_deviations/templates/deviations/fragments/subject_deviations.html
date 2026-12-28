@@ -1,0 +1,15 @@
+{% load i18n %}
+{% translate "Open deviations" as heading %}
+{% translate "No open deviations." as nothing_here %}
+<div class="col-12 mb-3">
+    {% include "deviations/fragments/type_colors.html" %}
+    <section class="card h-100" aria-label="{{ heading }}">
+        <div class="card-body pb-0 flex-grow-0">
+            <h2 class="h5 card-title fw-bold"><span class="fas fa-exclamation-circle" aria-hidden="true"></span> {{ heading }}</h2>
+        </div>
+        <ul class="list-group list-group-flush">
+            {% include "deviations/fragments/row.html" with rows=deviations %}
+            {% if not deviations %}<div class="mb-3"><h5 class="mt-5 text-center">{{ nothing_here }}</h5></div>{% endif %}
+        </ul>
+    </section>
+</div>
